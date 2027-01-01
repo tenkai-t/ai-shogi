@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>AI将棋</title>
+<style>
+:root{--bg:#e6ebe4;--ink:#1d2b2a;--board:#a9bda4;--line:#6f8a73;--pc:#f3e7c4;--pc2:#e4d3a3;--acc:#b23a48;--sel:#3a6ea5;--mut:#7a4fa0;--panel:#f6f8f4;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#141b1a;--ink:#e3ebe4;--board:#35493d;--line:#58765f;--pc:#e9dcb4;--pc2:#cfbd8a;--acc:#e0707e;--sel:#6fa6dd;--mut:#b48be0;--panel:#1d2825}}
+:root[data-theme="dark"]{--bg:#141b1a;--ink:#e3ebe4;--board:#35493d;--line:#58765f;--pc:#e9dcb4;--pc2:#cfbd8a;--acc:#e0707e;--sel:#6fa6dd;--mut:#b48be0;--panel:#1d2825}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font-family:"Hiragino Mincho ProN","Yu Mincho","Noto Serif JP",serif;display:flex;flex-direction:column;align-items:center;padding:10px 8px 24px;min-height:100%}
+h1{font-size:1.25rem;margin:4px 0 2px;letter-spacing:.12em}
+#msg{min-height:2.6em;text-align:center;font-size:.95rem;max-width:420px;margin:4px 0}
+#msg.mut{color:var(--mut);font-weight:700}
+.hand{display:flex;gap:6px;min-height:46px;align-items:center;width:min(94vw,420px);padding:2px 4px;box-sizing:border-box;background:var(--panel);border-radius:8px}
+.hand b{font-size:.8rem;margin-right:4px;white-space:nowrap}
+.hb{font:inherit;font-size:1.1rem;background:var(--pc);color:#222;border:2px solid var(--pc2);border-radius:6px;padding:4px 8px;cursor:pointer}
+.hb.on{border-color:var(--sel);box-shadow:0 0 0 2px var(--sel)}
+.hb:disabled{opacity:.4;cursor:default}
+#bd{display:grid;grid-template-columns:repeat(7,1fr);width:min(94vw,420px);aspect-ratio:1;background:var(--board);border:3px solid var(--line);margin:8px 0;box-sizing:border-box}
+.c{border:1px solid var(--line);position:relative;overflow:hidden;display:flex;align-items:center;justify-content:center;cursor:pointer;min-width:0}
+.c.last{background:rgba(255,255,255,.22)}
+.c.w,.c.hl{font-size:clamp(14px,5vw,22px);font-weight:700}
+.c.w{background:#4b5a50;color:#cfd8cf}
+.c.hl{background:radial-gradient(circle,#0b0f0e 42%,transparent 74%);color:#8aa08e}
+.c.sel{outline:3px solid var(--sel);outline-offset:-3px}
+.c.t::after{content:"";width:26%;height:26%;border-radius:50%;background:var(--sel);opacity:.55;position:absolute}
+.c.t.cap::after{width:84%;height:84%;background:none;border:3px solid var(--acc);opacity:1;border-radius:6px}
+.p{width:84%;height:90%;background:var(--pc);color:#1d1d1d;clip-path:polygon(50% 0,92% 20%,100% 100%,0 100%,8% 20%);display:flex;align-items:flex-end;justify-content:center;font-size:clamp(16px,6.2vw,27px);font-weight:700;padding-bottom:6%;box-sizing:border-box;line-height:1}
+.p.o1{transform:rotate(180deg)}
+.s9 .p{font-size:clamp(13px,4.6vw,21px)}
+.p.pr{color:var(--acc)}
+.row{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;align-items:center;font-size:.85rem}
+button.ct{font:inherit;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:6px 12px;cursor:pointer}
+details{width:min(94vw,420px);margin-top:10px;font-size:.85rem;line-height:1.6;background:var(--panel);border-radius:8px;padding:6px 12px}
+summary{cursor:pointer;font-weight:700}
+:root{--gold:#8a5a00;--gold2:#c9971c;--tray1:#7a4b22;--tray2:#4e2e12;--bgA:#f6eedb;--bgB:#d3bf90;--panelA:rgba(255,250,236,.88)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--gold:#f5d76e;--gold2:#ffe9a0;--bgA:#2b2142;--bgB:#0b0912;--panelA:rgba(30,24,44,.88)}}
+:root[data-theme="dark"]{--gold:#f5d76e;--gold2:#ffe9a0;--bgA:#2b2142;--bgB:#0b0912;--panelA:rgba(30,24,44,.88)}
+body{background:radial-gradient(ellipse at 50% 0,var(--bgA),var(--bgB) 78%) fixed;font-family:'Shippori Mincho','Hiragino Mincho ProN','Yu Mincho',serif}
+h1{font-size:1.9rem;letter-spacing:.35em;text-indent:.35em;margin:6px 0 0;font-weight:800;background:linear-gradient(180deg,var(--gold2),var(--gold));-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}
+.sub{font-size:.6rem;letter-spacing:.5em;text-indent:.5em;color:var(--gold);margin-bottom:6px}
+#msg{display:flex;align-items:center;justify-content:center;min-height:2.4em;background:var(--panelA);border:1px solid var(--gold);border-radius:999px;padding:4px 18px;box-shadow:0 2px 10px rgba(0,0,0,.25)}
+#bd{border:10px solid #5a3513;border-radius:6px;background:repeating-linear-gradient(92deg,rgba(120,70,10,.07) 0 2px,transparent 2px 7px),linear-gradient(135deg,#f0cd85,#e0b261 50%,#eac47a);box-shadow:0 0 0 2px var(--gold2),0 18px 40px rgba(0,0,0,.5),inset 0 0 22px rgba(90,50,0,.35)}
+.c{border:1px solid rgba(70,40,10,.55);overflow:visible}
+.p{background:linear-gradient(165deg,#fff1c9 0%,#efcf8e 45%,#d9ac5e 100%);color:#24120a;font-weight:800;font-family:inherit;text-shadow:0 1px 0 rgba(255,255,255,.55)}
+.p.pr{color:#b3201f}
+#bd .c:has(>.p){filter:drop-shadow(0 3px 2px rgba(35,15,0,.55))}
+.c.last{background:rgba(255,215,90,.2);box-shadow:inset 0 0 0 3px rgba(240,170,30,.9),inset 0 0 18px rgba(255,200,60,.55)}
+.c.last .p{animation:drop .28s ease-out}
+.c.last .p.o1{animation:drop1 .28s ease-out}
+@keyframes drop{from{transform:translateY(-10px) scale(1.12);opacity:.4}to{transform:none;opacity:1}}
+@keyframes drop1{from{transform:rotate(180deg) translateY(-10px) scale(1.12);opacity:.4}to{transform:rotate(180deg);opacity:1}}
+.c.sel{outline:none;background:rgba(90,170,255,.2);box-shadow:inset 0 0 0 3px #3a8ee6,0 0 14px rgba(58,142,230,.8)}
+.c.sel .p:not(.o1){transform:translateY(-3px)}
+.c.t::after{background:radial-gradient(circle,#3aa86b,#1f6f43);opacity:.9;animation:pulse 1.1s ease-in-out infinite}
+.c.t.cap::after{width:88%;height:88%;background:none;border:3px solid #d63a3a;box-shadow:0 0 10px rgba(214,58,58,.8);animation:none}
+@keyframes pulse{50%{transform:scale(1.25)}}
+.hand{background:linear-gradient(180deg,var(--tray1),var(--tray2));border:1px solid var(--gold2);border-radius:10px;min-height:54px;box-shadow:inset 0 2px 8px rgba(0,0,0,.6),0 3px 10px rgba(0,0,0,.3)}
+.hand b{color:#f2d58a;font-size:.72rem;letter-spacing:.1em}
+.hb{background:linear-gradient(165deg,#fff1c9,#e0b868);color:#24120a;border:none;clip-path:polygon(50% 0,92% 20%,100% 100%,0 100%,8% 20%);padding:9px 12px 4px;font-family:inherit;font-weight:800}
+.hb.on{background:linear-gradient(165deg,#bfe0ff,#6aa9ee);box-shadow:none}
+button.ct{background:linear-gradient(180deg,#3b2a16,#1f1409);color:#f2d58a;border:1px solid var(--gold2);border-radius:999px;padding:7px 16px;letter-spacing:.08em;box-shadow:0 2px 6px rgba(0,0,0,.35);transition:transform .12s,box-shadow .12s}
+button.ct:hover{transform:translateY(-1px);box-shadow:0 5px 12px rgba(0,0,0,.4)}
+button.ct:active{transform:translateY(1px)}
+details{background:var(--panelA);border:1px solid var(--gold);border-radius:12px;box-shadow:0 4px 14px rgba(0,0,0,.2)}
+summary{color:var(--gold)}
+:root{--bw:min(99vw,max(300px,calc(100vh - 320px)))}
+body{padding:4px 2px 16px}
+#bd,.hand,details{width:var(--bw)}
+.s9 .p,.p{font-size:calc(var(--bw)/9*.5)}
+</style><link href="https://fonts.googleapis.com/css2?family=Shippori+Mincho:wght@600;800&display=swap" rel="stylesheet"></head><body>
+<h1>AI将棋</h1><div class="sub">THE ULTIMATE MATCH</div>
+<div id="msg"></div>
+<div class="row" id="pm" style="display:none">成りますか? <button class="ct" id="py">成る</button><button class="ct" id="pn">成らない</button></div>
+<div class="hand" id="h1"></div>
+<div id="bd"></div>
+<div class="hand" id="h0"></div>
+<div class="row" style="margin-top:8px">
+<button class="ct" id="rs">はじめから</button>
+<button class="ct" id="dc">入玉宣言</button>
+<button class="ct" id="lv">強さ: 強</button>
+<button class="ct" id="md">対戦: CPU</button>
+
+</div>
+<details><summary>ルール</summary>
+9×9の標準配置で、相手の王を詰ませれば勝ちです。二歩・打ち歩詰めは反則、敵陣3段で成る・成らないを選べます(CPUは自動で成ります)。同一局面4回で千日手(連続王手の側は負け)。入玉は「入玉宣言」ボタンで27点法(双方が24点以上なら持将棋で引き分け)。「強さ」ボタンでCPUの思考時間を変えられます。
+</details>
+<details hidden><summary>変則ルール(準備中)</summary>
+「ルール」ボタンで普通の将棋(9×9、王手・詰みあり、二歩禁止、敵陣3段で成れる)に切り替えられます。<br>打ち歩詰めは反則、同一局面4回で千日手(連続王手の側は負け)、入玉は「入玉宣言」ボタンで27点法(双方が24点以上なら持将棋で引き分け)。成れる場面では成る・成らないを選べます(CPUは自動で成ります)。「強さ」ボタンでCPUの思考時間を変えられます。<br>以下は変則ルールの説明です。<br>
+7×7の盤で、相手の王を取れば勝ち(王手のルールなし)。取った駒は持ち駒になり、好きな空きマスに打てます(歩は最奥段に打てない)。<br>
+王: 8方向に1マス / 飛: 縦横に走る / 角: 斜めに走る<br>
+金: 前・斜め前・横・後ろに1マス / 歩: 前に1マス<br>猪: 前へ何マスでも走り、横と後ろは1マス / 鷹: 縦横に3マス先へ跳び、斜めに1マス / 蛇: 斜めに最大3マス、縦横に1マス<br>成り: 歩・飛・角・騎・忍は、敵陣2段に入るか駒を取ると成れる(赤字)。歩はと金、飛は龍・角は馬(王の動きが加わる)、騎・忍は斜めと縦横の1マスが加わる。成った駒を取られると元の駒に戻る(歩は歩)。<br>壁と穴: 4手ごとに空きマスへ出現。壁は通れない(騎・忍・鷹は跳び越えられる)。穴に止まった駒は消える(王は止まれない)。<br>
+騎: 8方向のL字ジャンプ(桂馬の動きを全方向に) / 忍: 8方向にちょうど2マス先へ跳ぶ<br>
+変異: 6手ごとに王以外の駒が1枚、別の種類へランダムに変わります。猪・鷹・蛇は変異か初期配置(歩1枚が両軍同じ位置で入れ替わる)で登場します。
+</details>
+<script>
+const N=7,NAME={K:"王",R:"飛",B:"角",N:"騎",S:"忍",G:"金",P:"歩",I:"猪",H:"鷹",Z:"蛇",V:"銀",E:"桂",L:"香"},PN={R:"龍",B:"馬"},PNm={P:"と",V:"全",E:"圭",L:"杏"},VAL={K:1000,R:9,B:8,N:6,S:6,G:5,P:1,I:6,H:6,Z:5,V:5,E:4,L:4},POOL=["R","B","N","S","G","P","I","H","Z"];
+let b,h,turn,ply,sel,last,over,cpu=true,busy=false,T=[],W=9,std=true,pend=0,hist=[],TO=false,DL=0,LV=2;
+const $=id=>document.getElementById(id);
+function init(){W=std?9:7;b=Array(W*W).fill(null);if(std){const bk=["L","E","V","G","K","G","V","E","L"];for(let c=0;c<9;c++){b[c]={t:bk[c],o:1};b[72+c]={t:bk[c],o:0};b[18+c]={t:"P",o:1};b[54+c]={t:"P",o:0}}b[10]={t:"R",o:1};b[16]={t:"B",o:1};b[64]={t:"B",o:0};b[70]={t:"R",o:0}}const back=["R","N","G","K","G","S","B"];
+for(let c=0;c<(std?0:N);c++){b[c]={t:back[c],o:1};b[7+c]={t:"P",o:1};b[42+c]={t:"P",o:0};b[48-c]={t:back[c],o:0}}
+const nt=["I","H","Z"][Math.random()*3|0],nc=Math.random()*7|0;if(!std){b[7+nc]={t:nt,o:1};b[42+nc]={t:nt,o:0}}T=Array(W*W).fill(0);
+h=[{},{}];turn=0;ply=0;sel=null;last=null;over=false;pend=0;$("pm").style.display="none";hist=[{k:pk(),c:false}];msg("あなたの番です(下側・先手)。駒をタップ。")}
+function msg(t,m){const e=$("msg");e.textContent=t;e.className=m?"mut":""}
+function gen(b,h,o){const m=[],f=o?1:-1,pc={};if(std)b.forEach((p,i)=>{if(p&&p.o==o&&p.t=="P")pc[i%W]=1});
+for(let i=0;i<W*W;i++){const p=b[i];if(!p||p.o!=o)continue;const r=i/W|0,c=i%W;
+const add=(dr,dc)=>{const R=r+dr,C=c+dc;if(R<0||R>=W||C<0||C>=W)return false;const ti=R*W+C;if(T[ti]==1)return false;const q=b[ti];if((!q||q.o!=o)&&!(T[ti]==2&&p.t=="K"))m.push({f:i,to:ti});return !q};
+const step=ds=>ds.forEach(d=>add(d[0],d[1]));
+const slide=(ds,mx=9)=>ds.forEach(d=>{for(let k=1;k<=mx;k++)if(!add(d[0]*k,d[1]*k))break});
+const O=[[1,0],[-1,0],[0,1],[0,-1]],D=[[1,1],[1,-1],[-1,1],[-1,-1]];
+switch(p.t){case"K":step(O.concat(D));break;case"R":slide(O);break;case"B":slide(D);break;
+case"P":step([[f,0]]);break;case"G":step([[f,0],[f,1],[f,-1],[0,1],[0,-1],[-f,0]]);break;
+case"N":step([[1,2],[1,-2],[-1,2],[-1,-2],[2,1],[2,-1],[-2,1],[-2,-1]]);break;
+case"S":step([[2,0],[-2,0],[0,2],[0,-2],[2,2],[2,-2],[-2,2],[-2,-2]]);break;
+case"V":step([[f,0],[f,1],[f,-1],[-f,1],[-f,-1]]);break;case"E":step([[2*f,1],[2*f,-1]]);break;case"L":slide([[f,0]]);break;case"I":slide([[f,0]]);step([[0,1],[0,-1],[-f,0]]);break;
+case"H":step([[3,0],[-3,0],[0,3],[0,-3],[1,1],[1,-1],[-1,1],[-1,-1]]);break;
+case"Z":slide(D,3);step(O);break}
+if(p.pr&&"RBNS".includes(p.t)){if(p.t!="B")step(D);if(p.t!="R")step(O)}}
+for(const t in h[o])if(h[o][t]>0)for(let i=0;i<W*W;i++){if(b[i]||T[i])continue;const rw=i/W|0,ed=o?W-1-rw:rw;if((t=="P"||t=="L")&&ed==0||t=="E"&&ed<2||t=="P"&&pc[i%W])continue;m.push({d:t,to:i})}
+return m}
+function apply(b,h,mv,o){const nb=b.slice(),nh=[{...h[0]},{...h[1]}];
+if(mv.d){nb[mv.to]={t:mv.d,o};nh[o][mv.d]--}
+else{const cap=nb[mv.to];if(cap&&cap.t!="K"){const k=cap.u||cap.t;nh[o][k]=(nh[o][k]||0)+1}
+let p=nb[mv.f];nb[mv.f]=null;const Z=std?3:2,iz=x=>{const q=x/W|0;return o?q>=W-Z:q<Z},zone=iz(mv.to)||(std&&iz(mv.f));
+if(!p.pr&&(std?"PRBVEL":"PRBNS").includes(p.t)&&(zone||(!std&&cap))&&!mv.np)p={t:"PVEL".includes(p.t)?"G":p.t,o,pr:1,u:p.t};
+nb[mv.to]=T[mv.to]==2?null:p}
+return[nb,nh]}
+function ev(b,h,o){let s=0;b.forEach((p,i)=>{if(p){const a=p.o?(i/W|0):W-1-(i/W|0);s+=(p.o==o?1:-1)*(VAL[p.t]+(p.pr?2:0)+(p.t=="K"?-.1:.05)*a)}});
+s+=ks(b,o)-ks(b,1-o);for(const t in h[o])s+=.8*VAL[t]*h[o][t];for(const t in h[1-o])s-=.8*VAL[t]*h[1-o][t];return s}
+function search(b,h,o,d,a,be){if(d==0)return ev(b,h,o);const ms=gen(b,h,o);let best=-1e9;
+for(const mv of ms){const q=b[mv.to];let s;
+if(q&&q.t=="K")s=1000+d;else{const[nb,nh]=apply(b,h,mv,o);s=-search(nb,nh,1-o,d-1,-be,-a)}
+if(s>best)best=s;if(best>a)a=best;if(a>=be)break}
+return best}
+const MV=[200,800,2000,5000,12000];
+function qs(b,h,o,a,be,d){const sp=ev(b,h,o);if(d==0||sp>=be)return sp;if(sp>a)a=sp;
+for(const mv of order(b,gen(b,h,o).filter(m=>b[m.to]))){const q=b[mv.to];if(q.t=="K")return 1000;const[nb,nh]=apply(b,h,mv,o);const s=-qs(nb,nh,1-o,-be,-a,d-1);if(s>=be)return s;if(s>a)a=s}
+return a}
+function ks(b,o){const i=b.findIndex(p=>p&&p.t=="K"&&p.o==o);if(i<0)return 0;const r=i/W|0,c=i%W;let s=0;
+for(let dr=-2;dr<=2;dr++)for(let dc=-2;dc<=2;dc++){const R=r+dr,C=c+dc;if(R<0||R>=W||C<0||C>=W)continue;const p=b[R*W+C];if(p&&p.t!="K")s+=p.o==o?.25:-.2}return s}
+function order(b,ms){return ms.map(m=>{const q=b[m.to];return[m,(q?VAL[q.t]*10-(m.f!=null?VAL[b[m.f].t]:5):0)+(m.d?-1:0)]}).sort((x,y)=>y[1]-x[1]).map(x=>x[0])}
+const ZT=Array.from({length:8192},()=>(Math.random()*4294967296)|0),TI={K:0,R:1,B:2,N:3,S:4,G:5,P:6,I:7,H:8,Z:9,V:10,E:11,L:12};
+let TT=new Map(),HS=new Int32Array(12000),NODES=0;
+function hk(b,h,o){let x=0,y=0;for(let i=0;i<W*W;i++){const p=b[i];if(p){const k=((i*13+TI[p.t])*2+p.o)*2+(p.pr?1:0);x^=ZT[k];y^=ZT[(k*7+11)%8192]}}
+for(let s=0;s<2;s++)for(const t in h[s]){const k=5000+s*300+TI[t]*20+h[s][t];x^=ZT[k];y^=ZT[(k*5+3)%8192]}
+return(x>>>0)*2097152+((y>>>0)>>>11)+o}
+const mkey=m=>m.d?10000+TI[m.d]*100+m.to:m.f*100+m.to;
+function order2(b,ms,hm){return ms.map(m=>{const q=b[m.to];let s=HS[mkey(m)];if(q)s=1e4+VAL[q.t]*10-(m.f!=null?VAL[b[m.f].t]:5);if(hm&&mkey(m)==mkey(hm))s=1e9;return[m,s]}).sort((x,y)=>y[1]-x[1]).map(x=>x[0])}
+function srch(b,h,o,d,a,be,nn){if((++NODES&1023)==0&&Date.now()>DL)TO=true;if(TO)return 0;
+if(d<=0)return qs(b,h,o,a,be,4);
+const k=hk(b,h,o),e=TT.get(k),a0=a,b0=be;let hm=null;
+if(e){hm=e.m;if(e.d>=d){if(e.f==0)return e.s;if(e.f==1&&e.s>a)a=e.s;else if(e.f==2&&e.s<be)be=e.s;if(a>=be)return e.s}}
+if(nn&&d>=3&&ev(b,h,o)>=be){const s=-srch(b,h,1-o,d-3,-be,-be+1,0);if(TO)return 0;if(s>=be)return s}
+let best=-1e9,bm=null,i=0;
+for(const mv of order2(b,gen(b,h,o),hm)){const q=b[mv.to];let s;
+if(q&&q.t=="K")s=1000+d;else{const[nb,nh]=apply(b,h,mv,o);const r=(i>=5&&d>=3&&!q&&!mv.d)?1:0;
+s=-srch(nb,nh,1-o,d-1-r,-be,-a,1);if(r&&s>a)s=-srch(nb,nh,1-o,d-1,-be,-a,1);if(TO)return 0}
+i++;if(s>best){best=s;bm=mv}if(best>a)a=best;if(a>=be){if(!q)HS[mkey(mv)]+=d*d;break}}
+TT.set(k,{d,s:best,f:best<=a0?2:best>=b0?1:0,m:bm});return best}
+function srchOld(b,h,o,d,a,be){if(Date.now()>DL){TO=true;return 0}
+if(d==0)return qs(b,h,o,a,be,4);let best=-1e9;const ms=order(b,gen(b,h,o));
+for(const mv of ms){const q=b[mv.to];let s;if(q&&q.t=="K")s=1000+d;else{const[nb,nh]=apply(b,h,mv,o);s=-srch(nb,nh,1-o,d-1,-be,-a);if(TO)return 0}
+if(s>best)best=s;if(best>a)a=best;if(a>=be)break}
+return best}
+function aiMove(){let ms=gen(b,h,1);if(std)ms=ms.filter(m=>ok(m,1));if(TT.size>1500000)TT.clear();HS=new Int32Array(12000);NODES=0;ms=order(b,ms);DL=Date.now()+MV[LV];let bm=ms[0];
+for(let d=1;d<=40;d++){TO=false;let bs=-1e9,cm=null;
+for(const mv of ms){const q=b[mv.to];let s;if(q&&q.t=="K")s=2000;else{const[nb,nh]=apply(b,h,mv,1);s=-srch(nb,nh,0,d-1,-1e9,-bs,1)}
+if(TO)break;if(s>bs){bs=s;cm=mv}}
+if(TO||!cm)break;bm=cm;if(bs>900)break;ms=[cm,...ms.filter(x=>x!=cm)]}
+return bm}
+function aiMoveOld(){let ms=gen(b,h,1);if(std)ms=ms.filter(m=>ok(m,1));ms=order(b,ms);DL=Date.now()+MV[LV];let bm=ms[0];
+for(let d=1;d<=8;d++){TO=false;let bs=-1e9,cm=null;
+for(const mv of ms){const q=b[mv.to];let s;if(q&&q.t=="K")s=2000;else{const[nb,nh]=apply(b,h,mv,1);s=-srch(nb,nh,0,d-1,-1e9,1e9)}
+if(TO)break;s+=Math.random()*.05;if(s>bs){bs=s;cm=mv}}
+if(TO||!cm)break;bm=cm;if(bs>900)break;ms=[cm,...ms.filter(x=>x!=cm)]}
+return bm}
+function aiOld(){let ms=gen(b,h,1);if(std)ms=ms.filter(m=>safe(m,1));let bs=-1e9,bm=ms[0];
+for(const mv of ms){const q=b[mv.to];let s;
+if(q&&q.t=="K")s=2000;else{const[nb,nh]=apply(b,h,mv,1);s=-search(nb,nh,0,std?1:2,-1e9,1e9)}
+s+=Math.random()*.4;if(s>bs){bs=s;bm=mv}}
+return bm}
+function legal(){if(!sel)return[];return gen(b,h,turn).filter(m=>sel.d?m.d==sel.d:m.f==sel.f).filter(m=>ok(m,turn))}
+function safe(mv,o,B=b,H=h){const[nb,nh]=apply(B,H,mv,o);return !gen(nb,nh,1-o).some(m=>{const q=nb[m.to];return q&&q.t=="K"&&q.o==o})}
+function chk(o){return gen(b,h,1-o).some(m=>{const q=b[m.to];return q&&q.t=="K"&&q.o==o})}
+const nm=o=>cpu?(o?"CPU":"あなた"):(o?"後手":"先手");
+function ok(m,o){return !std||(safe(m,o)&&!(m.d=="P"&&uchi(m,o)))}
+function uchi(mv,o){const[nb,nh]=apply(b,h,mv,o);return gen(nb,nh,o).some(m=>{const q=nb[m.to];return q&&q.t=="K"&&q.o==1-o})&&!gen(nb,nh,1-o).some(m=>safe(m,1-o,nb,nh))}
+function pk(){return b.map(p=>p?p.t+p.o+(p.pr?1:0):"").join(",")+"|"+h.map(x=>Object.keys(x).sort().map(k=>k+x[k]).join("")).join("/")+"|"+turn}
+function pq(mv){const p=b[mv.f],o=turn;if(p.pr||!(std?"PRBVEL":"PRBNS").includes(p.t))return 0;const Z=std?3:2,iz=x=>{const q=x/W|0;return o?q>=W-Z:q<Z};if(!(iz(mv.to)||(std&&iz(mv.f))||(!std&&b[mv.to])))return 0;const ed=o?W-1-(mv.to/W|0):(mv.to/W|0);if(std&&((p.t=="P"||p.t=="L")&&ed==0||p.t=="E"&&ed<2))return 1;return 2}
+function ask(mv){pend=1;const d=$("pm");d.style.display="flex";$("py").onclick=()=>{d.style.display="none";pend=0;play(mv)};$("pn").onclick=()=>{d.style.display="none";pend=0;play({...mv,np:true})}}
+function cond(o){const Z=3;let ki=-1,n=0,p=0;const iz=i=>{const q=i/W|0;return o?q>=W-Z:q<Z};b.forEach((x,i)=>{if(!x||x.o!=o)return;if(x.t=="K"){ki=i;return}if(iz(i)){n++;p+=(x.t=="R"||x.t=="B")?5:1}});for(const t in h[o])p+=(t=="R"||t=="B"?5:1)*h[o][t];return{ok:ki>=0&&iz(ki)&&!chk(o)&&n>=10,pts:p}}
+function decl(o){const c=cond(o),d=cond(1-o);let r="";if(c.ok&&c.pts>=27)r=nm(o)+"の勝ち!入玉宣言法(27点)。";else if(c.ok&&c.pts>=24&&d.ok&&d.pts>=24)r="持将棋(引き分け)。";
+if(!r){msg("宣言できません(玉が敵陣・王手なし・敵陣に10枚以上・27点以上)。現在"+c.pts+"点");return false}
+over=true;busy=false;render();msg(r);return true}
+function play(mv){const q=b[mv.to];const[nb,nh]=apply(b,h,mv,turn);b=nb;h=nh;last=mv.to;sel=null;ply++;
+const who=nm(turn);
+if(q&&q.t=="K"){over=true;render();msg(who+"の勝ち!王を取りました。");return}
+let t="";turn=1-turn;
+if(std&&!gen(b,h,turn).some(m=>ok(m,turn))){over=true;render();msg(who+"の勝ち!詰みです。");return}
+const ck=std&&chk(turn);if(ck)t+="王手! ";
+if(std){const k=pk();hist.push({k,c:ck});if(hist.filter(e=>e.k==k).length>=4){const f=hist.findIndex(e=>e.k==k),sg=hist.slice(f+1),L=sg.length-1;
+const pa=sg.every((e,i)=>(L-i)%2?true:e.c),pb=sg.every((e,i)=>(L-i)%2?e.c:true);
+over=true;render();msg(pa?nm(turn)+"の勝ち!連続王手の千日手(反則負け)。":pb?nm(1-turn)+"の勝ち!連続王手の千日手(反則負け)。":"千日手(引き分け)。");return}}
+if(!std&&$("mu").checked&&ply%6==0){const cells=[];b.forEach((p,i)=>{if(p&&p.t!="K")cells.push(i)});
+if(cells.length){const i=cells[Math.random()*cells.length|0],p=b[i],opts=POOL.filter(x=>x!=p.t),nt=opts[Math.random()*opts.length|0];
+b[i]={t:nt,o:p.o};t+="変異!"+(p.o?"相手":"自分")+"の"+NAME[p.t]+"が"+NAME[nt]+"に変わった。 "}}
+if(!std&&$("te").checked&&ply%4==0&&T.filter(x=>x).length<8){const e=[];for(let i=W;i<W*(W-1);i++)if(!b[i]&&!T[i])e.push(i);
+if(e.length){const i=e[Math.random()*e.length|0],k=Math.random()<.5?1:2;T[i]=k;t+=(k==1?"壁":"穴")+"が出現!"}}
+render();msg(t+turnText(),t?1:0);after()}
+function turnText(){return cpu?(turn?"CPUが考え中…":"あなたの番です。"):(turn?"後手(上側)の番です。":"先手(下側)の番です。")}
+function after(){if(over)return;if(cpu&&turn==1){busy=true;setTimeout(()=>{if(!over){if(std){const c=cond(1);if(c.ok&&c.pts>=27&&decl(1))return}const mv=aiMove();busy=false;play(mv)}},350)}}
+function render(){const bd=$("bd");bd.innerHTML="";bd.style.gridTemplateColumns=bd.style.gridTemplateRows="repeat("+W+",minmax(0,1fr))";bd.className=std?"s9":"";const lg=legal(),tg=new Map(lg.map(m=>[m.to,1]));
+for(let i=0;i<W*W;i++){const d=document.createElement("div"),p=b[i];d.className="c"+(last==i?" last":"")+(sel&&sel.f==i?" sel":"")+(tg.has(i)?" t"+(p?" cap":""):"")+(T[i]==1?" w":T[i]==2?" hl":"");
+if(p){const e=document.createElement("div");e.className="p o"+p.o+(p.pr?" pr":"");e.textContent=p.pr&&p.t=="G"?(PNm[p.u]||"と"):p.pr&&PN[p.t]?PN[p.t]:NAME[p.t];d.appendChild(e)}
+if(T[i])d.textContent=T[i]==1?"壁":"穴";
+d.onclick=()=>tap(i);bd.appendChild(d)}
+for(const o of[0,1]){const el=$("h"+o);el.innerHTML="<b>"+(o?"後手の持ち駒":"先手の持ち駒")+"</b>";
+for(const t in h[o])if(h[o][t]>0){const bt=document.createElement("button");bt.className="hb"+(sel&&sel.d==t&&turn==o?" on":"");bt.textContent=NAME[t]+(h[o][t]>1?"×"+h[o][t]:"");
+bt.disabled=over||busy||turn!=o||(cpu&&o==1);bt.onclick=()=>{sel=(sel&&sel.d==t)?null:{d:t};render()};el.appendChild(bt)}}}
+function tap(i){if(over||busy||pend||(cpu&&turn==1))return;
+const lg=legal().find(m=>m.to==i);if(lg){if(lg.f!=null&&pq(lg)==2){ask(lg);return}play(lg);return}
+const p=b[i];if(p&&p.o==turn){sel={f:i};render()}else{sel=null;render()}}
+$("rs").onclick=()=>{busy=false;init();render()};
+$("md").onclick=()=>{cpu=!cpu;$("md").textContent="対戦: "+(cpu?"CPU":"2人");busy=false;init();render()};
+
+$("dc").onclick=()=>{if(over||busy||pend||!std||(cpu&&turn==1))return;decl(turn)};
+$("lv").onclick=()=>{LV=(LV+1)%5;$("lv").textContent="強さ: "+["弱","普通","強","最強","限界"][LV]};
+init();render();
+</script></body></html>
