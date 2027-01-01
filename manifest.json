@@ -1,10 +1,10 @@
 {
-  "name": "AI将棋",
-  "short_name": "AI将棋",
+  "name": "天帝将棋",
+  "short_name": "天帝将棋",
   "start_url": ".",
   "display": "standalone",
-  "background_color": "#4e2e12",
-  "theme_color": "#4e2e12",
+  "background_color": "#081825",
+  "theme_color": "#081825",
   "icons": [
     {
       "src": "icon-192.png",
