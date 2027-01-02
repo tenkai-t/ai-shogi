@@ -1,3 +1,4 @@
+import { hao } from "./hao.mjs";
 import { createRequire } from "node:module";
 import { USI } from "../usi.mjs";
 import { B, W, T, init, record, valid, opp, declaration } from "../rules.mjs";
@@ -8,13 +9,25 @@ import { createInterface } from "node:readline";
 const Y = createRequire(import.meta.url)("../engine/yaneuraou.k-p.js");
 globalThis.fetch = undefined;
 async function create(path) {
-  if (!path) return new USI(await Y()).init(1, 16);
+  if (path === "hao") return new USI(await hao()).init(1, 16, { FV_SCALE: 20 });
+  if (!path || path === "petite") return new USI(await Y()).init(1, 16);
   let proc = spawn(path, [], { cwd: process.env.ENGINE_DIR || "." });
+  proc.on("error", (e) => {
+    console.error(e);
+    process.exit(1);
+  });
+  proc.on("exit", () => process.exit(2));
   return new USI({
     postMessage: (s) => proc.stdin.write(s + "\n"),
     addMessageListener: (fn) =>
       createInterface({ input: proc.stdout }).on("line", fn),
-  }).init(1, 16);
+  }).init(
+    1,
+    16,
+    path === process.env.ENGINE_B && process.env.OPPONENT === "fairy"
+      ? { EvalFile: process.env.NET, USI_Hash: 16, Use_NNUE: true }
+      : { FV_SCALE: 20 },
+  );
 }
 let [count = 2, id = 0, a = 2600, b = 700, file = "games.jsonl"] =
   process.argv.slice(2);
@@ -59,6 +72,7 @@ for (let i = +id; i < +id + +count; i++) {
     let p = r.position,
       side = p.color,
       idx = (side === B ? 0 : 1) ^ (i % 2);
+    let t = performance.now();
     let o = await eng[idx].run({
       position: r.usi,
       nodes: process.env.TIME ? 0 : +[a, b][idx],
@@ -79,7 +93,13 @@ for (let i = +id; i < +id + +count; i++) {
       throw Error(r.usi + " " + o.best);
     }
     let l = o.lines[0];
-    rows.push([l?.cp, l?.depth, l?.nodes, l?.nps]);
+    rows.push([
+      l?.cp,
+      l?.depth,
+      l?.nodes,
+      l?.nps,
+      Math.round(performance.now() - t),
+    ]);
     if (!r.append(m)) throw Error("illegal");
     moves.push(m.usi);
     if (r.repetition) {
@@ -93,6 +113,11 @@ for (let i = +id; i < +id + +count; i++) {
     file,
     JSON.stringify({
       i,
+      names: [
+        process.env.ENGINE_A || "petite",
+        process.env.OPPONENT || process.env.ENGINE_B || "petite",
+      ],
+      unit: process.env.TIME ? "ms" : "nodes",
       prefix,
       a: +a,
       b: +b,
@@ -107,7 +132,14 @@ for (let i = +id; i < +id + +count; i++) {
   );
   console.log(i, score, reason, moves.length);
   for (let e of eng) {
-    e.send("gameover draw");
+    e.send(
+      "gameover " +
+        (winner === null
+          ? "draw"
+          : (eng.indexOf(e) === 0) === (score === 1)
+            ? "win"
+            : "lose"),
+    );
     e.send("usinewgame");
   }
 }

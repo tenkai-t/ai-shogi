@@ -2,9 +2,29 @@ import { valid, legal, opp, record, T } from "./rules.mjs";
 let worker,
   serial = 0,
   key = "",
+  fail = false,
+  heavyFailed = false,
+  chosen = "petite",
+  booting = false;
+export const canUseHao = () =>
+  !heavyFailed &&
+  !fail &&
+  self.crossOriginIsolated &&
+  typeof DecompressionStream === "function";
+export function resetModel() {
+  if (booting) return;
+  worker?.terminate();
+  worker = null;
+  heavyFailed = false;
   fail = false;
+  chosen = "petite";
+}
 export const engineName = () =>
-  !fail && self.crossOriginIsolated ? "やねうら王 NNUE" : "簡易探索";
+  !fail && self.crossOriginIsolated
+    ? chosen === "hao"
+      ? "やねうら王 Háo"
+      : "やねうら王 NNUE"
+    : "簡易探索";
 export const levels =
   "見習い 足軽 武士 侍 剣豪 達人 豪傑 将軍 名人 棋神 龍神 天帝".split(" ");
 export const styles =
@@ -17,10 +37,12 @@ export function local(opts, signal, progress, mode = 1) {
     [1, 2, 4][mode],
     Math.max(1, (navigator.hardwareConcurrency || 2) - 1),
   );
+  chosen = opts.model === "hao" && canUseHao() ? "hao" : "petite";
   let type = engineName(),
     k = type + threads;
   if (!worker || key !== k) {
     worker?.terminate();
+    booting = type !== "簡易探索";
     worker =
       type === "簡易探索"
         ? new Worker("./fallback.mjs", { type: "module" })
@@ -37,16 +59,32 @@ export function local(opts, signal, progress, mode = 1) {
       w.removeEventListener("error", broken);
     };
     function stop() {
-      w.postMessage({ id, stop: true });
+      if (booting && worker === w) {
+        w.terminate();
+        worker = null;
+        booting = false;
+      } else w.postMessage({ id, stop: true });
       cleanup();
       bad(Error("中断"));
     }
     function broken(e) {
       cleanup();
       w.terminate();
-      worker = null;
+      if (worker === w) {
+        worker = null;
+        booting = false;
+      }
       if (type !== "簡易探索") {
-        fail = true;
+        if (chosen === "hao") {
+          heavyFailed = true;
+          progress?.({
+            loading: "Háo が使えないため水匠に切替中…",
+            fallback: true,
+          });
+        } else {
+          fail = true;
+          progress?.({ loading: "簡易探索に切替中…", fallback: true });
+        }
         console.warn(e);
         local(opts, signal, progress, mode).then(ok, bad);
       } else bad(Error("探索に失敗しました"));
@@ -54,6 +92,11 @@ export function local(opts, signal, progress, mode = 1) {
     function receive({ data: d }) {
       if (d.id !== id) return;
       if (d.info) {
+        if (d.info.ready) {
+          booting = false;
+          clearTimeout(timer);
+          timer = setTimeout(broken, opts.ms + 12000);
+        }
         progress?.(d.info);
         return;
       }
@@ -61,12 +104,21 @@ export function local(opts, signal, progress, mode = 1) {
       cleanup();
       ok(d.result);
     }
-    let timer = setTimeout(broken, opts.ms + 12000);
+    let timer = setTimeout(
+      broken,
+      opts.ms + (chosen === "hao" && booting ? 150000 : 20000),
+    );
     if (signal?.aborted) return stop();
     signal?.addEventListener("abort", stop, { once: true });
     w.addEventListener("message", receive);
     w.addEventListener("error", broken);
-    w.postMessage({ ...opts, threads, hash: [12, 32, 64][mode], id });
+    w.postMessage({
+      ...opts,
+      model: chosen,
+      threads,
+      hash: [12, 24, 32][mode],
+      id,
+    });
   });
 }
 export async function analyse(
@@ -78,11 +130,20 @@ export async function analyse(
     signal,
     progress,
     rule = 24,
+    model = "petite",
     url = "",
     nodes = 0,
   } = {},
 ) {
-  let opts = { position: r.usi, sfen: r.position.sfen, ms, pv, rule, nodes };
+  let opts = {
+    model,
+    position: r.usi,
+    sfen: r.position.sfen,
+    ms,
+    pv,
+    rule,
+    nodes,
+  };
   let res;
   if (url && mode === 2) {
     let resp = await fetch(url, {

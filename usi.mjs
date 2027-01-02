@@ -11,7 +11,7 @@ export class USI {
   set(k, v) {
     if (this.opts.has(k)) this.send("setoption name " + k + " value " + v);
   }
-  async init(threads = 1, hash = 32) {
+  async init(threads = 1, hash = 32, options = {}) {
     this.opts = new Set();
     await new Promise((ok) => {
       this.onLine = (x) => {
@@ -26,6 +26,7 @@ export class USI {
             GenerateAllLegalMoves: true,
             PvInterval: 50,
             EnteringKingRule: "CSARule24",
+            ...options,
           }))
             this.set(k, v);
           this.send("isready");

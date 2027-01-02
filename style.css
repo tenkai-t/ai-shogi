@@ -958,3 +958,17 @@ body[data-theme="6"] {
   border: 1px solid var(--border);
   border-radius: 6px;
 }
+.modelBox {
+  color: #f4d194;
+  background: #091b2899;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  padding: 10px 12px;
+}
+.modelBox + p {
+  margin: 6px 0;
+}
+progress {
+  height: 12px;
+  margin: 12px 0;
+}

@@ -1,4 +1,4 @@
-const version = "tentei-1",
+const version = "tentei-2a",
   root = self.registration.scope,
   prefix = "tentei-";
 const files = [
@@ -22,6 +22,14 @@ const files = [
   "apple-touch-icon.png",
   ...Array.from({ length: 6 }, (_, i) => "scene" + (i + 1) + ".webp"),
   "engine-host.js",
+  "weights.mjs",
+  "learned.mjs",
+  "mentor.mjs",
+  "policy.mjs",
+  "engine/hao/index.json",
+  "engine/yaneuraou.halfkp.noeval.js",
+  "engine/yaneuraou.halfkp.noeval.worker.js",
+  "engine/yaneuraou.halfkp.noeval.wasm",
   "engine/yaneuraou.k-p.js",
   "engine/yaneuraou.k-p.worker.js",
   "engine/yaneuraou.k-p.wasm",
@@ -35,7 +43,9 @@ self.addEventListener("install", (e) =>
   e.waitUntil(
     caches
       .open(version)
-      .then((c) => c.addAll(files))
+      .then((c) =>
+        c.addAll(files.map((f) => new Request(f, { cache: "reload" }))),
+      )
       .then(() => self.skipWaiting()),
   ),
 );

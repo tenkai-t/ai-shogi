@@ -20,6 +20,8 @@ import {
   analyse,
   budget,
   engineName,
+  canUseHao,
+  resetModel,
   levels,
   styles,
   modes,
@@ -77,6 +79,7 @@ const history = read("history", []),
     exam: [],
   });
 const kinds = {
+  student: "独自学習AI",
   ai: "AI対局",
   two: "2人対戦",
   watch: "AI研究室",
@@ -260,6 +263,11 @@ function choose(label, values, idx, set) {
   return sel;
 }
 const levelTexts = levels.map((a, i) => "Lv." + (i + 1) + "　" + a);
+function modelFor(level = g.lv) {
+  if ((cfg.profile ?? 0) === 1 || g.mode === 0 || !canUseHao()) return "petite";
+  return cfg.profile === 2 || g.mode === 2 || level >= 10 ? "hao" : "petite";
+}
+let loading = false;
 function setup(kind = "ai", preset = {}) {
   sheet(kinds[kind] + "の設定", menu);
   let o = { ...base, ...read("prefs", {}), kind, ...preset };
@@ -283,12 +291,38 @@ function setup(kind = "ai", preset = {}) {
     choose("思考モード", modes, o.mode, (i) => (o.mode = i));
     box.append(
       text(
-        "Lv.12 天帝は手加減なし。全レベルで「天帝」モードを選ぶと長く読みます。" +
+        "Lv.12 天帝は手加減なし。天帝モードは長く読みます。" +
           (cfg.url
             ? "天帝モードは設定済みの演算先に局面を送ります。"
             : "現在は端末内で思考します。"),
       ),
     );
+  }
+  if (kind !== "two") {
+    let description = text("");
+    const refresh = () => {
+      const heavy =
+        o.mode !== 0 &&
+        canUseHao() &&
+        cfg.profile !== 1 &&
+        (cfg.profile === 2 ||
+          o.mode === 2 ||
+          Math.max(o.lv, kind === "watch" ? o.lv2 : 0) >= 10);
+      description.className = "modelBox";
+      description.textContent =
+        o.mode === 2 && cfg.url
+          ? "天帝サーバー"
+          : engineName() === "簡易探索"
+            ? "この環境では簡易探索を使います。"
+            : heavy
+              ? "強化版 Háo　初回のみ約28 MBを取得します。軽量モードでは水匠を使います。"
+              : "水匠 Petite　追加ダウンロードなし";
+    };
+    box
+      .querySelectorAll("select")
+      .forEach((el) => el.addEventListener("change", refresh));
+    refresh();
+    box.append(description);
   }
   if (!["watch", "two"].includes(kind))
     choose(
@@ -349,6 +383,7 @@ function archive() {
   save("history", history);
 }
 function cancel() {
+  loading = false;
   ctrl?.abort();
   ctrl = null;
   ponder?.abort();
@@ -394,6 +429,7 @@ function tick() {
   let now = performance.now();
   if (
     !paused &&
+    !loading &&
     !g.over &&
     !showing &&
     !preview &&
@@ -462,9 +498,11 @@ function player(el, c, q) {
       ? "あなた"
       : "相手"
     : bot
-      ? g.general
-        ? generals[g.lv - 1]
-        : levels[lv(c) - 1]
+      ? g.kind === "student"
+        ? "学習AI"
+        : g.general
+          ? generals[g.lv - 1]
+          : levels[lv(c) - 1]
       : ["two", "replay"].includes(g.kind)
         ? title(c)
         : "あなた";
@@ -475,7 +513,11 @@ function player(el, c, q) {
     "<strong>" +
     who +
     "</strong>" +
-    (bot ? "<em>Lv." + lv(c) + "</em>" : "<em>" + title(c) + "</em>") +
+    (bot
+      ? g.kind === "student"
+        ? "<em>v2</em>"
+        : "<em>Lv." + lv(c) + "</em>"
+      : "<em>" + title(c) + "</em>") +
     '</div><div class="hand"></div>' +
     (g.limit ? '<time id="time' + c + '">' + clock(c) + "</time>" : "");
   let hand = el.querySelector(".hand");
@@ -811,6 +853,7 @@ async function botTurn() {
     strategy = style(c),
     token = (ctrl = new AbortController());
   if (declaration(p(), g.rule) === "win") return finish("入玉宣言", c);
+  if (g.kind === "student") return runStudent(token);
   let ms = budget(
     l,
     g.mode,
@@ -819,6 +862,22 @@ async function botTurn() {
   );
   let info = (d) => {
     if (ctrl === token) {
+      if (d.fallback) note(d.loading);
+      if (d.loading) {
+        loading = true;
+        thinking = d.loading;
+        status();
+        return;
+      }
+      if (loading) {
+        stamp = performance.now();
+        loading = false;
+      }
+      if (d.ready) {
+        thinking = engineName() + "　思考中…";
+        status();
+        return;
+      }
       thinking =
         (g.mode === 2 && cfg.url ? "天帝サーバー" : engineName()) +
         "　深さ " +
@@ -831,6 +890,7 @@ async function botTurn() {
   };
   let opts = {
     mode: g.mode,
+    model: modelFor(g.kind === "watch" ? Math.max(g.lv, g.lv2) : l),
     rule: g.rule,
     url: cfg.url,
     signal: token.signal,
@@ -868,6 +928,7 @@ async function botTurn() {
       ponder.move = line[1];
       analyse(q, {
         mode: g.mode,
+        model: modelFor(l),
         rule: g.rule,
         pv: 1,
         ms: Math.min(4000, ms),
@@ -947,6 +1008,11 @@ async function consult() {
   try {
     let a = await analyse(r, {
       ms: 1100,
+      model: modelFor(),
+      mode: g.mode,
+      progress: (d) => {
+        if (d.loading) wait.textContent = d.loading;
+      },
       pv: 3,
       signal: c.signal,
       rule: g.rule,
@@ -1612,12 +1678,22 @@ function options() {
     cfg.ponder = !!i;
     save("options", cfg);
   });
+  choose(
+    "評価関数",
+    ["自動", "水匠 Petite", "Háo 優先"],
+    cfg.profile ?? 0,
+    (i) => {
+      cfg.profile = i;
+      save("options", cfg);
+      if (!busy && !ponder) resetModel();
+    },
+  );
   box.append(
-    text(engineName(), "h3"),
+    text("端末内の将棋AI", "h3"),
     text(
       engineName() === "簡易探索"
         ? "現在は互換用AIです。通常のブラウザで再読み込みしてください。"
-        : "水匠 Petite 搭載。軽量は最大1、本格は2、天帝は4スレッドで探索します。先読みを使うと電池消費が増えます。",
+        : "自動ではLv.10以上と天帝モードでHáo（初回約28 MB）を使います。軽量モードは常に水匠 Petite。軽量は最大1、本格は2、天帝は4スレッドです。先読みを切ると消費電力を抑えられます。",
     ),
   );
   let url = document.createElement("input");
@@ -1641,7 +1717,7 @@ function options() {
       },
       "wide",
     ),
-    text("天帝将棋　v1.0 ／ 棋力は独自の12段階です。"),
+    text("天帝将棋　v2.0 ／ 棋力は独自の12段階です。"),
   );
   let link = document.createElement("a");
   link.href = "https://github.com/tenkai-t/ai-shogi";
@@ -1654,6 +1730,16 @@ function lab() {
   let b = profile(history);
   box.append(
     action("AI同士を対局させる", () => setup("watch"), "wide gold", "ai"),
+    action(
+      "独自学習AI v2 と対局",
+      () => begin(newGame({ kind: "student" })),
+      "wide",
+      "new",
+    ),
+    text(
+      "自己対局の指し手を学んだ練習相手です。1手先を評価します。最も強い設定は新規対局のLv.12・天帝です。",
+    ),
+    action("端末の動作テスト", diagnostics, "wide", "settings"),
     text("自分AI　" + b.n + " 手を集計", "h3"),
     text(
       "直近30局のあなたの指し手から、王手・駒取り・攻め・守りなどの傾向とよく指す手を集計し、候補手の選択に反映します。Lv.12では棋力を優先します。",
@@ -1710,3 +1796,227 @@ grain();
 brain = profile(history);
 draw();
 go();
+function runStudent(token) {
+  const w = new Worker("./mentor.mjs", { type: "module" });
+  let past = [];
+  const view = record(g, 0);
+  for (let u of g.moves) {
+    past.push(view.position.sfen.split(" ").slice(0, 3).join(" "));
+    view.append(valid(view.position, u));
+  }
+  token.signal.addEventListener("abort", () => w.terminate(), { once: true });
+  w.onmessage = (e) => {
+    w.terminate();
+    if (ctrl !== token || g.over) return;
+    let m = valid(p(), e.data);
+    if (m) play(m);
+    else {
+      cancel();
+      paused = true;
+      draw();
+      note("指し手を取得できませんでした");
+    }
+  };
+  w.onerror = () => {
+    if (ctrl === token) {
+      cancel();
+      paused = true;
+      draw();
+      note("学習AIを読み込めませんでした");
+    }
+  };
+  w.postMessage({ sfen: p().sfen, past });
+}
+function diagnostics() {
+  if (inProblem()) return note("問題を終了してから計測できます");
+  suspend();
+  sheet("端末の動作テスト", lab);
+  let mode = 0,
+    duration = 10;
+  box.append(
+    text(
+      "4つの局面を繰り返し読み、速度を記録します。計測中は対局を中断します。",
+    ),
+  );
+  const choice = choose(
+    "設定",
+    ["軽量・水匠", "本格・水匠", "天帝・Háo"],
+    mode,
+    (i) => (mode = i),
+  );
+  const time = choose(
+    "計測時間",
+    ["10秒", "1分", "3分"],
+    0,
+    (i) => (duration = [10, 60, 180][i]),
+  );
+  box.append(
+    text(
+      "Háoは初回に約28 MB取得します。温度は自動取得できません。電池残量は手入力もできます。",
+    ),
+  );
+  function input(label, ph) {
+    let row = text(label, "label"),
+      field = document.createElement("input");
+    field.placeholder = ph;
+    row.append(field);
+    box.append(row);
+    return field;
+  }
+  let previous = read("bench", null);
+  const first = input("開始時の残量", "任意・％");
+  let bar = document.createElement("progress"),
+    msg = text("");
+  bar.max = 1;
+  bar.value = 0;
+  const summary = (t) =>
+    t.model +
+    "　" +
+    t.seconds +
+    "秒 ／ 平均 " +
+    t.mean.toLocaleString() +
+    " 局面/秒" +
+    (t.initial && t.final
+      ? " ／ 序盤 " +
+        t.initial.toLocaleString() +
+        " → 終盤 " +
+        t.final.toLocaleString()
+      : "");
+  let start = action(
+    "計測を開始",
+    async () => {
+      if (mode === 2 && !canUseHao())
+        return note("この環境ではHáoを利用できません");
+      let c = (task = new AbortController());
+      start.disabled = choice.disabled = time.disabled = first.disabled = true;
+      const hide = () => {
+        if (document.hidden) c.abort();
+      };
+      document.addEventListener("visibilitychange", hide);
+      msg.textContent = "準備中…";
+      try {
+        const battery = async () => {
+          try {
+            let b = await navigator.getBattery?.();
+            return b
+              ? { percent: Math.round(b.level * 100), charging: b.charging }
+              : null;
+          } catch {
+            return null;
+          }
+        };
+        const suite = [
+          "7g7f 3c3d",
+          "2g2f 8c8d 2f2e 8d8e",
+          "7g7f 3c3d 8h2b+ 3a2b",
+          "7g7f 3c3d 6g6f 8c8d 2h6h",
+        ].map((line) => record({ start: init, moves: line.split(" ") }));
+        const sample = async (i) => {
+          let pos = suite[i % suite.length],
+            a = await analyse(pos, {
+              mode,
+              model: mode === 2 ? "hao" : "petite",
+              signal: c.signal,
+              ms: 700,
+              pv: 1,
+              progress: (d) => {
+                if (d.loading) msg.textContent = d.loading;
+              },
+            });
+          if (!valid(pos.position, a.best) || !a.lines[0]?.nps)
+            throw Error("速度を取得できません");
+          return a.lines[0].nps;
+        };
+        await sample(0);
+        if (mode === 2 && !engineName().includes("Háo"))
+          throw Error("Háo を読み込めませんでした");
+        const t = performance.now(),
+          before = await battery(),
+          samples = [];
+        let elapsed = 0;
+        while (elapsed < duration) {
+          if (c.signal.aborted || document.hidden) throw Error("計測中断");
+          const nps = await sample(samples.length);
+          samples.push(nps);
+          elapsed = (performance.now() - t) / 1000;
+          msg.textContent =
+            Math.floor(elapsed) +
+            " / " +
+            duration +
+            "秒　" +
+            Math.round(nps / 1000) +
+            " 千局面/秒";
+          bar.value = elapsed / duration;
+        }
+        const lastBattery = await battery(),
+          n = Math.min(4, Math.floor(samples.length / 2)),
+          avg = (a) => Math.round(a.reduce((s, x) => s + x, 0) / a.length);
+        const data = {
+          time: new Date().toISOString(),
+          model: engineName(),
+          mode,
+          seconds: Math.round(elapsed),
+          first: before,
+          last: lastBattery,
+          mean: avg(samples),
+          initial: n ? avg(samples.slice(0, n)) : null,
+          final: n ? avg(samples.slice(-n)) : null,
+          samples,
+        };
+        if (c.signal.aborted) return;
+        msg.textContent = summary(data);
+        bar.value = 1;
+        box.append(text("電池・温度の記録", "h3"));
+        const format = (b) =>
+          b ? b.percent + "％" + (b.charging ? "（充電中）" : "") : "取得不可";
+        box.append(
+          text("自動取得　" + format(data.first) + " → " + format(data.last)),
+        );
+        let last = input("終了時の残量", "任意・％"),
+          heat = input("端末の状態", "任意・体感や実測値");
+        let persist = () => {
+          for (let field of [first, last])
+            if (
+              field.value.trim() &&
+              (!Number.isFinite(+field.value) ||
+                +field.value < 0 ||
+                +field.value > 100)
+            )
+              return note("残量は0〜100で入力してください");
+          data.manual = {
+            start: first.value,
+            end: last.value,
+            thermal: heat.value,
+          };
+          save("bench", data);
+          download("tentei-device.json", JSON.stringify(data, null, 2));
+        };
+        save("bench", data);
+        box.append(
+          action("記録をJSONで保存", persist, "gold wide"),
+          action("再計測", diagnostics, "wide"),
+        );
+        bar.scrollIntoView({ block: "center" });
+      } catch (e) {
+        if (box.contains(msg)) {
+          msg.textContent = c.signal.aborted ? "計測を中止しました" : e.message;
+          start.disabled =
+            choice.disabled =
+            time.disabled =
+            first.disabled =
+              false;
+        }
+      } finally {
+        document.removeEventListener("visibilitychange", hide);
+      }
+    },
+    "wide gold",
+  );
+  box.append(
+    start,
+    bar,
+    msg,
+    text("画面を閉じると停止します。記録は端末内だけに保存されます。"),
+  );
+  if (previous) box.append(text("前回の計測", "h3"), text(summary(previous)));
+}
