@@ -33,6 +33,6 @@ def train():
  w=model.coef_[0].round(6)
  metrics=dict(trainPairs=len(x),evalPairs=len(test),accuracy=float(np.mean((test@w)>0)))
  print(metrics,w)
- pathlib.Path('app/policy.mjs').write_text('export const coefficients='+json.dumps(w.tolist())+';\n')
- pathlib.Path('app/lab/v2/policy.json').write_text(json.dumps(metrics))
+ pathlib.Path('policy.mjs').write_text('export const coefficients='+json.dumps(w.tolist())+';\n')
+ pathlib.Path('lab/v2/policy.json').write_text(json.dumps(metrics))
 if __name__=='__main__':train()

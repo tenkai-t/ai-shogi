@@ -1,8 +1,8 @@
 """Paired model comparisons, equal one-ply, optional symmetric avoidance of visited positions."""
 import numpy as np,sys,json,cshogi as cs
 from policy import features
-policy=np.array(json.loads(open('app/policy.mjs').read().split('=')[1].strip().strip(';')))
-v1=np.load('app/lab/v1/candidate.npz')
+policy=np.array(json.loads(open('policy.mjs').read().split('=')[1].strip().strip(';')))
+v1=np.load('lab/v1/candidate.npz')
 w,bias,v,c=[v1['arr_'+str(i)] for i in range(4)]
 plane=np.zeros((32,81,32))
 for color in [0,1]:
